@@ -224,6 +224,7 @@ fn push_api_collections(api_client: Ac, data: ApiData) -> Result<(), Box<dyn std
     if res.status() != StatusCode::CREATED {
         return Err("something went wrong at line 112".into());
     }
+    // TODO: BUG manifest uploads once a image not once a blob
     println!("now uploading manifest");
     let url = format!(
         "{BASE_DOMAIN}push/{}/manifests/{}",

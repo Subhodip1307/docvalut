@@ -4,13 +4,14 @@ from django.conf import settings
 #TODO: Create an api for cli to push all digest of all layers to store them in a model
 class Repository(models.Model):
     id = models.UUIDField(primary_key=True,default=uuid.uuid7,editable=False)
-    name=models.CharField(max_length=100)
+    name=models.CharField(max_length=100,unique=True)
     created_at=models.DateTimeField(auto_now_add=True)
     updated_at=models.DateTimeField(auto_now=True)
     icon=models.ImageField(null=True,blank=True,upload_to='repo_icons/%Y/%m/%d/')
     description = models.TextField(blank=True, default="")
     markdown=models.TextField(blank=True,null=True)
     created_by=models.ForeignKey("accounts.User",on_delete=models.CASCADE)
+    
     
 class UploadSession(models.Model):
     ROLE_CHOICES = [
@@ -35,7 +36,7 @@ class UploadSession(models.Model):
 
     
 class Blob(models.Model):
-    session=models.ForeignKey(UploadSession,on_delete=models.CASCADE)
+    # session=models.ForeignKey(UploadSession,on_delete=models.CASCADE)
     digest = models.CharField(max_length=71, primary_key=True)
     size = models.BigIntegerField()
     storage_path = models.CharField(max_length=500)
@@ -74,3 +75,29 @@ class Tag(models.Model):
                 name="unique_repository_tag"
             )
         ]
+
+
+class RepositoryBlob(models.Model):
+    # which repo is allowed to access which blob
+    repository = models.ForeignKey(Repository, on_delete=models.CASCADE, related_name="blobs")
+    blob = models.ForeignKey(Blob, on_delete=models.CASCADE, related_name="repositories")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["repository", "blob"], name="unique_repository_blob")]
+
+
+class ManifestBlob(models.Model):
+    # which blobs (config + layers) a manifest uses -> used by GC
+    manifest = models.ForeignKey(Manifest, on_delete=models.CASCADE, related_name="blobs")
+    blob = models.ForeignKey(Blob, on_delete=models.PROTECT, related_name="manifests")
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["manifest", "blob"], name="unique_manifest_blob")]
+
+
+class ManifestReference(models.Model):
+    # multi-arch index -> child manifests (linux/amd64, linux/arm64...)
+    parent = models.ForeignKey(Manifest, on_delete=models.CASCADE, related_name="children")
+    child = models.ForeignKey(Manifest, on_delete=models.PROTECT, related_name="parents")
+    platform = models.CharField(max_length=100, blank=True, default="")

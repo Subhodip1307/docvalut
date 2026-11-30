@@ -36,6 +36,7 @@ class MyRepository(BaseClass):
         })
 
     def retrieve(self, request, pk=None):
+        #TODO remove manifest count, total size of the rpeo
         try:
             repo = Repository.objects.get(id=pk,created_by=request.user)
         except Repository.DoesNotExist:
