@@ -1,8 +1,7 @@
-use crate::structures::{ConfigJson, DockerManifest, LayerSource, ManifestPayload};
+use crate::structures::{DockerManifest, LayerSource, ManifestPayload};
 use moor::{Ac, init_client, separate_tag_n_image};
 use sha2::{Digest, Sha256};
-use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs::{File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,7 +14,7 @@ const BASE_DOMAIN: &str = "http://127.0.0.1:9000/v1/pull/";
 pub fn pull(image_reference: &str) {
     let (image, tag) = separate_tag_n_image(image_reference);
     let client = init_client();
-    let manifest = match fetch_manifest(client.clone(), image.clone(), tag) {
+    let manifest = match fetch_manifest(client.clone(), image.clone(), tag.clone()) {
         Ok(v) => v,
         Err(e) => {
             println!("error in fetch_manifest: {e}");
@@ -35,18 +34,12 @@ pub fn pull(image_reference: &str) {
         eprint!("Error in downloading config {e}");
     };
 
-    let indexs = match create_indexs(&config_path) {
-        Ok(v) => v,
-        Err(e) => {
-            println!("error in create index {e}");
-            return;
-        }
-    };
-    let layer_paths = download_all_manifest(client, manifest.layers, &working_path, indexs, image);
+
+    let layer_paths = download_all_manifest(client, manifest.layers, &working_path, image.clone());
     // Create Docker save manifest.json
     let docker_manifest = vec![DockerManifest {
         config: config_filename,
-        repo_tags: vec!["mongo:9".to_string()],
+        repo_tags: vec![format!("{}:{}",image,tag)], //don't put 'image_reference' as may contains spaces
         layers: layer_paths,
     }];
     let json = serde_json::to_string_pretty(&docker_manifest).unwrap();
@@ -110,34 +103,22 @@ fn download_blob(
     Ok(())
 }
 
-fn create_indexs(config_path: &Path) -> Result<HashMap<String, usize>, Box<dyn std::error::Error>> {
-    // read the diff_ids from the config file json and create an index out of that
-    let content = fs::read_to_string(config_path)?;
-    let config: ConfigJson = serde_json::from_str(&content)?;
-    let mut hash_indexs: HashMap<String, usize> = HashMap::new();
-    for (i, v) in config.get_ids().iter().enumerate() {
-        hash_indexs.insert(v.clone(), i);
-    }
-    Ok(hash_indexs)
-}
 
 fn download_all_manifest(
     client: Ac,
     layers: Vec<LayerSource>,
     wdir: &Path,
-    indexs: HashMap<String, usize>,
     image: Arc<String>,
 ) -> Vec<String> {
     let mut layers_path = vec![String::new(); layers.len()];
-    for v in layers {
-        let i = indexs.get(&v.digest).unwrap(); //TODO: handel errro
+    for (i,v) in layers.iter().enumerate() {
         let layer_dir = wdir.join(format!("layer-{i}"));
         std::fs::create_dir_all(&layer_dir).unwrap();
         let layer_path = layer_dir.join("layer.tar");
         if let Err(e) = download_blob(client.clone(), &v.digest, &layer_path, image.clone()) {
             eprint!("Error in downloading layers number {i}:  {e}");
         };
-        layers_path[*i] = format!("layer-{i}/layer.tar");
+        layers_path[i] = format!("layer-{i}/layer.tar");
     }
     layers_path
 }

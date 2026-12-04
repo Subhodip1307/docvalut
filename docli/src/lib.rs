@@ -6,9 +6,15 @@ use std::time::Duration;
 pub type Ac = reqwest::blocking::Client;
 
 pub fn separate_tag_n_image(image_reference: &str) -> (Arc<String>, Arc<String>) {
-    let (image, tag) = image_reference
-        .split_once(":")
-        .unwrap_or((image_reference, "latest"));
+    // need to imporve ( add wrong input handeling)
+    let reference = image_reference.trim();
+
+    let (image, tag) = match reference.rsplit_once(':') {
+        Some((image, tag)) if !tag.contains('/') => (image.trim(), tag.trim()),
+        _ => (reference, "latest"),
+    };
+    let tag = if tag.is_empty() { "latest" } else { tag };
+
     (Arc::new(image.to_string()), Arc::new(tag.to_string()))
 }
 

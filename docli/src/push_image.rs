@@ -61,6 +61,7 @@ pub fn push(image_reference: &str) {
 }
 
 fn pull_image(image_reference: &str) -> Result<PathBuf, Box<dyn std::error::Error>> {
+    // handel 404 here
     let client = reqwest::blocking::Client::builder()
         .unix_socket("/var/run/docker.sock")
         .timeout(None) // big images take a while; default is 30s
@@ -91,10 +92,6 @@ fn clear_file(file_path: PathBuf) {
 }
 
 fn unzip_image(package_path: &Path) -> std::io::Result<()> {
-    println!(
-        "the path to extrac is {:?}",
-        package_path.with_extension("tar")
-    );
     let mut archive = Archive::new(File::open(package_path.with_extension("tar"))?);
     archive.unpack(package_path)?;
     Ok(())
@@ -259,10 +256,10 @@ fn create_upload_session(
         )
         .into());
     }
-    let sessions_headers_id = res.headers().get("Docker-Upload-UUID");
+    let sessions_headers_id = res.headers().get("Upload-UUID");
     let sessions_id = match sessions_headers_id {
         Some(v) => v,
-        None => return Err("Docker upload ID not found".into()),
+        None => return Err("upload ID not found".into()),
     };
     Ok(sessions_id.to_str()?.to_string())
 }
