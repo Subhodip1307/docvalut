@@ -96,8 +96,8 @@ class ManifestBlob(models.Model):
         constraints = [models.UniqueConstraint(fields=["manifest", "blob"], name="unique_manifest_blob")]
 
 
-class ManifestReference(models.Model):
-    # multi-arch index -> child manifests (linux/amd64, linux/arm64...)
-    parent = models.ForeignKey(Manifest, on_delete=models.CASCADE, related_name="children")
-    child = models.ForeignKey(Manifest, on_delete=models.PROTECT, related_name="parents")
-    platform = models.CharField(max_length=100, blank=True, default="")
+# class ManifestReference(models.Model):#TODO: not using now
+#     # multi-arch index -> child manifests (linux/amd64, linux/arm64...)
+#     parent = models.ForeignKey(Manifest, on_delete=models.CASCADE, related_name="children")
+#     child = models.ForeignKey(Manifest, on_delete=models.PROTECT, related_name="parents")
+#     platform = models.CharField(max_length=100, blank=True, default="")

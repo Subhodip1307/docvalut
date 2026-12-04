@@ -1,7 +1,7 @@
 from rest_framework import status
 from rest_framework.response import Response
 from repo import models
-import os,re,hashlib
+import os,re,hashlib,json
 from django.db import transaction
 from django.conf import settings
 from urllib.parse import unquote
@@ -155,7 +155,7 @@ class BlobUploadViewSet(BaseCliView):
         if calculated_digest != expected_digest:
             return Response(
                 {
-                    "error": "Digest mismatch",
+                    "error": f"Digest mismatch, expected digest {expected_digest}, calculated digest {calculated_digest}",
                     "expected": expected_digest,
                     "calculated": calculated_digest,
                 },
@@ -210,62 +210,74 @@ class BlobUploadViewSet(BaseCliView):
         )
 
 
-
 class ManifestUploadViewSet(BaseCliView):
 
     def put(self, request, repository=None, reference=None):
-        repository=unquote(repository)
-        reference=unquote(reference)
-        repo = models.Repository.objects.filter(name=repository).first()
+        repository = unquote(repository)
+        reference = unquote(reference)
 
+        # 1. repo must belong to this user
+        repo = models.Repository.objects.filter(name=repository, created_by=request.user).first()
         if not repo:
-            return Response(
-                {"error": "Repository not found"},
-                status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "Repository not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        
+        # 2. read + parse
         content = request.body
-
         if not content:
-            return Response(
-                {"error": "Empty manifest"},
-                status=status.HTTP_400_BAD_REQUEST
-            )
+            return Response({"error": "Empty manifest"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            data = json.loads(content)
+        except ValueError:
+            return Response({"error": "Invalid manifest JSON"}, status=status.HTTP_400_BAD_REQUEST)
 
-        # Calculate digest from original bytes
+        # 3. no multi-arch for now
+        if "manifests" in data:
+            return Response({"error": "Multi-arch images are not supported yet"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # 4. digest + reference check
         digest = "sha256:" + hashlib.sha256(content).hexdigest()
+        if reference.startswith("sha256:"):
+            if reference != digest:
+                return Response({"error": "Digest mismatch"}, status=status.HTTP_400_BAD_REQUEST)
+        elif not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9._-]{0,127}", reference):
+            return Response({"error": "Invalid tag name"}, status=status.HTTP_400_BAD_REQUEST)
 
-        media_type = request.content_type or (
-            "application/vnd.oci.image.manifest.v1+json"
+        # 5. every blob (config + layers) must be linked to THIS repo
+        config_digest = data.get("config", {}).get("digest")
+        if not config_digest:
+            return Response({"error": "Manifest has no config"}, status=status.HTTP_400_BAD_REQUEST)
+
+        blob_digests = set([config_digest] + [layer.get("digest") for layer in data.get("layers", [])])
+        linked = set(
+            models.RepositoryBlob.objects.filter(repository=repo, blob_id__in=blob_digests)
+            .values_list("blob_id", flat=True)
         )
+        missing = blob_digests - linked
+        if missing:
+            return Response({"error": "BLOB_UNKNOWN", "missing": list(missing)}, status=status.HTTP_400_BAD_REQUEST)
 
+        media_type = data.get("mediaType") or request.content_type or "application/vnd.oci.image.manifest.v1+json"
+
+        # 6. save everything together
         with transaction.atomic():
             manifest, _ = models.Manifest.objects.get_or_create(
                 digest=digest,
-                defaults={
-                    "media_type": media_type,
-                    "content": content,
-                }
+                defaults={"media_type": media_type, "content": content},
             )
+            models.RepositoryManifest.objects.get_or_create(repository=repo, manifest=manifest)
 
-            models.RepositoryManifest.objects.get_or_create(
-                repository=repo,
-                manifest=manifest,
-            )
+            for blob_digest in blob_digests:
+                models.ManifestBlob.objects.get_or_create(manifest=manifest, blob_id=blob_digest)
 
-            # Update existing tag or create a new one
             if not reference.startswith("sha256:"):
                 models.Tag.objects.update_or_create(
-                    repository=repo,
-                    name=reference,
-                    defaults={"manifest": manifest},
+                    repository=repo, name=reference, defaults={"manifest": manifest}
                 )
+
+            repo.save(update_fields=["updated_at"])
 
         return Response(
             status=status.HTTP_201_CREATED,
             headers={
-                "Content-Digest": digest,
-                "Location": f"push/{repository}/manifests/{reference}",
-            }
+                "Content-Digest": digest}
         )

@@ -9,6 +9,7 @@ use std::sync::Arc;
 pub struct Manifest {
     pub config: String,
     pub layer_sources: HashMap<String, LayerSource>,
+    pub layers: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -23,18 +24,12 @@ pub struct ApiData {
     pub image_name: Arc<String>,
     pub digest: String,
     pub file_path: Arc<PathBuf>, //actually the folder path
-    pub config_layer: LayerSource,
-    pub all_layers: Vec<LayerSource>,
-    pub tag: Arc<String>,
 }
 impl ApiData {
     pub fn get_path(&self) -> PathBuf {
         let hash = self.digest.split(":").collect::<Vec<&str>>()[1];
         // println!("the previos");
         self.file_path.join(format!("blobs/sha256/{}", hash))
-    }
-    pub fn get_tag(&self) -> &str {
-        &self.tag
     }
 }
 
