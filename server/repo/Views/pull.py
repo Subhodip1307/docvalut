@@ -58,7 +58,7 @@ class BlobDownloadView(BaseCliView):
         blob = self.get_blob(request.user, repository, digest)
 
         response = FileResponse(
-            open(blob.storage_path, "rb"), content_type="application/octet-stream"
+            open(blob.storage_path, "rb"), content_type="application/octet-stream",status=200
         )
 
         response["Content-Length"] = str(blob.size)

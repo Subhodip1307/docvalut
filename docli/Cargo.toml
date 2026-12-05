@@ -14,3 +14,4 @@ rayon = "1.12.0"
 sha2 = "0.11.1"
 hex = "0.4.3"
 keyring = { version = "4.2", features = ["zbus-secret-service-keyring-store"] }
+urlencoding = "2.1.3"
