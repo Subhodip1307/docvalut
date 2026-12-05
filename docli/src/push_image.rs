@@ -204,10 +204,9 @@ fn check_repo(image_name: Arc<String>, client: Ac) -> Result<bool, Box<dyn std::
     let status = resp.status();
     if status == StatusCode::OK {
         Ok(true)
-    }else if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
-        Err("Unauthorized Request".into())  
-    } 
-    else if status == StatusCode::GATEWAY_TIMEOUT
+    } else if status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN {
+        Err("Unauthorized Request".into())
+    } else if status == StatusCode::GATEWAY_TIMEOUT
         || status == StatusCode::BAD_GATEWAY
         || status == StatusCode::SERVICE_UNAVAILABLE
     {
